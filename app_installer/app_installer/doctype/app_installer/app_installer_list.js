@@ -114,25 +114,34 @@ frappe.listview_settings["App Installer"] = {
 		},
 
 		available_version(value, df, doc) {
-			var update_status = (doc && doc.update_status) || "Unknown";
-			if (!doc || doc.status !== "Installed" || update_status !== "Update Available") {
+			if (!doc || doc.status !== "Installed") {
 				return "";
 			}
 			var esc = frappe.utils.escape_html;
-			var ver = (value || "").trim();
-			var installed_ver = (doc.installed_version ? String(doc.installed_version) : "").trim();
-			var behind = parseInt(doc.commits_behind, 10) || 0;
-			var badge = `<span class="indicator-pill blue" style="margin-left: 6px;">${esc(__("Update Available"))}</span>`;
-			var suffix =
-				behind > 0 && (!ver || ver === installed_ver)
-					? ` <span class="text-muted">(+${behind})</span>`
-					: "";
-			var ver_html = ver
-				? `<span>${esc(ver)}${suffix}</span>`
-				: behind > 0
-					? `<span class="text-muted">+${behind}</span>`
-					: "";
-			return ver_html + badge;
+			var update_status = doc.update_status || "Unknown";
+			if (update_status === "Update Available") {
+				var ver = (value || "").trim();
+				var installed_ver = (doc.installed_version ? String(doc.installed_version) : "").trim();
+				var behind = parseInt(doc.commits_behind, 10) || 0;
+				var badge = `<span class="indicator-pill blue" style="margin-left: 6px;">${esc(__("Update Available"))}</span>`;
+				var suffix =
+					behind > 0 && (!ver || ver === installed_ver)
+						? ` <span class="text-muted">(+${behind})</span>`
+						: "";
+				var ver_html = ver
+					? `<span>${esc(ver)}${suffix}</span>`
+					: behind > 0
+						? `<span class="text-muted">+${behind}</span>`
+						: "";
+				return ver_html + badge;
+			}
+			if (update_status === "Up to Date") {
+				return `<span class="indicator-pill green">${esc(__("Up to Date"))}</span>`;
+			}
+			if (update_status === "Updating") {
+				return `<span class="indicator-pill orange">${esc(__("Updating"))}</span>`;
+			}
+			return "";
 		},
 	},
 
