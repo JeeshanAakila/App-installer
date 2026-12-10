@@ -1084,6 +1084,15 @@ def _run_install_job(app_doc_name: str) -> None:
 			),
 		]
 
+		added_apps_txt: list[str] = []
+
+		def rollback_apps_txt() -> None:
+			for added_app in added_apps_txt:
+				try:
+					_remove_app_from_apps_txt(bench_dir, added_app)
+				except Exception:
+					pass
+
 		def run_step(title: str, cmd_list: list[str], should_skip: bool) -> bool:
 			if should_skip:
 				log_sections.append(f"=== {title} ===\nSkipped (already present).")
@@ -1117,6 +1126,7 @@ def _run_install_job(app_doc_name: str) -> None:
 			frappe.db.commit()
 
 			if result.returncode != 0:
+				rollback_apps_txt()
 				doc.db_set("status", "Failed")
 				frappe.db.commit()
 				return False
@@ -1170,6 +1180,7 @@ def _run_install_job(app_doc_name: str) -> None:
 				deps_to_install.append(req_app)
 				deps_to_build.append(req_app)
 			if _ensure_app_in_apps_txt(bench_dir, req_app):
+				added_apps_txt.append(req_app)
 				log_sections.append(f"=== Register Dependency ({req_app}) ===\nAdded '{req_app}' to sites/apps.txt.")
 				doc.db_set("log", "\n\n".join(log_sections))
 				frappe.db.commit()
@@ -1179,6 +1190,7 @@ def _run_install_job(app_doc_name: str) -> None:
 					pending_deps.append(nested_dep)
 
 		if _ensure_app_in_apps_txt(bench_dir, module_name):
+			added_apps_txt.append(module_name)
 			log_sections.append(f"=== Register App ===\nAdded '{module_name}' to sites/apps.txt.")
 			doc.db_set("log", "\n\n".join(log_sections))
 			frappe.db.commit()
@@ -1226,6 +1238,8 @@ def _run_install_job(app_doc_name: str) -> None:
 		frappe.db.commit()
 
 	except Exception as exc:
+		if "rollback_apps_txt" in locals():
+			rollback_apps_txt()
 		log_sections.append("=== Error ===\n{0}".format(exc))
 		doc.db_set("log", "\n\n".join(log_sections))
 		doc.db_set("status", "Failed")

@@ -359,6 +359,38 @@ class TestAppInstaller(unittest.TestCase):
 		self.assertIn("Skipped (already present).", doc.log)
 		self.assertIn("migrate failed", doc.log)
 
+		# If install adds a module to apps.txt and then fails, apps.txt is rolled back cleanly
+		with tempfile.TemporaryDirectory() as tmpdir:
+			sites_dir = os.path.join(tmpdir, "sites")
+			os.makedirs(sites_dir, exist_ok=True)
+			os.makedirs(os.path.join(tmpdir, "apps", "broken_app"), exist_ok=True)
+			apps_txt = os.path.join(sites_dir, "apps.txt")
+			with open(apps_txt, "w", encoding="utf-8") as fh:
+				fh.write("frappe\nerpnext\n")
+
+			bdoc = AppInstaller(
+				name="Broken app",
+				app_name="Broken app",
+				repo_link="https://github.com/org/broken_app.git",
+				branch="main",
+				status="Installing",
+			)
+			bdoc.save()
+			frappe.local.installed_apps = ["frappe", "erpnext"]
+			fail_steps = [
+				subprocess.CompletedProcess(args=["bench"], returncode=0, stdout="ok", stderr=""),
+				subprocess.CompletedProcess(args=["bench"], returncode=1, stdout="", stderr="install broken"),
+			]
+			with (
+				patch("app_installer.app_installer.doctype.app_installer.app_installer.get_bench_path", return_value=tmpdir),
+				patch("app_installer.app_installer.doctype.app_installer.app_installer.subprocess.run", side_effect=fail_steps),
+			):
+				_run_install_job("Broken app")
+
+			self.assertEqual(bdoc.status, "Failed")
+			with open(apps_txt, encoding="utf-8") as fh:
+				self.assertEqual(fh.read(), "frappe\nerpnext\n")
+
 	def test_ensure_app_in_apps_txt_handles_missing_newline_and_duplicates(self):
 		with tempfile.TemporaryDirectory() as tmpdir:
 			sites_dir = os.path.join(tmpdir, "sites")
