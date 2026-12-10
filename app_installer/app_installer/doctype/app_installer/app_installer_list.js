@@ -107,6 +107,8 @@ frappe.listview_settings["App Installer"] = {
 		available_version(value, df, doc) {
 			var esc = frappe.utils.escape_html;
 			var ver = (value || "").trim();
+			var installed_ver = (doc && doc.installed_version ? String(doc.installed_version) : "").trim();
+			var behind = (doc && parseInt(doc.commits_behind, 10)) || 0;
 			var update_status = (doc && doc.update_status) || "Unknown";
 			var color_map = {
 				"Update Available": "blue",
@@ -116,9 +118,15 @@ frappe.listview_settings["App Installer"] = {
 			};
 			var color = color_map[update_status] || "gray";
 			var badge = `<span class="indicator-pill ${color}" style="margin-left: 6px;">${esc(__(update_status))}</span>`;
+			var suffix =
+				update_status === "Update Available" && behind > 0 && (!ver || ver === installed_ver)
+					? ` <span class="text-muted">(+${behind})</span>`
+					: "";
 			var ver_html = ver
-				? `<span>${esc(ver)}</span>`
-				: `<span class="text-muted">&mdash;</span>`;
+				? `<span>${esc(ver)}${suffix}</span>`
+				: behind > 0
+					? `<span class="text-muted">+${behind}</span>`
+					: `<span class="text-muted">&mdash;</span>`;
 			return ver_html + badge;
 		},
 	},
