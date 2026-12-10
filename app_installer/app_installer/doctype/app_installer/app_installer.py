@@ -1282,6 +1282,7 @@ def _run_install_job(app_doc_name: str) -> None:
 		doc.db_set("update_status", "Up to Date")
 		doc.db_set("last_checked", _now_timestamp())
 		frappe.db.commit()
+		_reload_web_server(bench_dir, bench_cmd)
 
 	except Exception as exc:
 		if "rollback_apps_txt" in locals():
@@ -1290,6 +1291,29 @@ def _run_install_job(app_doc_name: str) -> None:
 		doc.db_set("log", "\n\n".join(log_sections))
 		doc.db_set("status", "Failed")
 		frappe.db.commit()
+
+
+def _reload_web_server(bench_dir: str, bench_cmd: str) -> None:
+	"""Reload web workers via bench restart (production) and touch app.py for dev reloader."""
+	try:
+		subprocess.run(
+			[bench_cmd, "restart"],
+			cwd=bench_dir,
+			capture_output=True,
+			text=True,
+			check=False,
+			timeout=30,
+		)
+	except Exception:
+		pass
+
+	# In dev mode (`bench start`), `bench restart` may return 0 as a no-op without restarting `web.1`.
+	try:
+		app_py = os.path.join(bench_dir, "apps", "frappe", "frappe", "app.py")
+		if os.path.isfile(app_py):
+			os.utime(app_py, None)
+	except Exception:
+		pass
 
 
 def _execute_logged_step(
@@ -1369,6 +1393,7 @@ def _run_update_job(app_doc_name: str) -> None:
 		doc.db_set("update_status", "Up to Date")
 		doc.db_set("last_checked", _now_timestamp())
 		frappe.db.commit()
+		_reload_web_server(bench_dir, bench_cmd)
 
 	except Exception as exc:
 		log_sections.append("=== Error ===\n{0}".format(exc))
@@ -1585,6 +1610,7 @@ def _run_uninstall_job(app_doc_name: str, remove_from_bench: int = 1) -> None:
 			except TypeError:
 				frappe.delete_doc("App Installer", doc.name, ignore_permissions=True)
 		frappe.db.commit()
+		_reload_web_server(bench_dir, bench_cmd)
 
 	except Exception as exc:
 		log_sections.append("=== Error ===\n{0}".format(exc))

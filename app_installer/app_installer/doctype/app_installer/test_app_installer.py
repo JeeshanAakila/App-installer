@@ -156,6 +156,7 @@ from app_installer.app_installer.doctype.app_installer.app_installer import (
 	_get_dependency_branch,
 	_read_installed_version,
 	_read_required_apps,
+	_reload_web_server,
 	_run_install_job,
 	_run_uninstall_job,
 	_run_update_job,
@@ -326,10 +327,11 @@ class TestAppInstaller(unittest.TestCase):
 			_run_install_job("SL Bank Reconciliation")
 
 		self.assertEqual(doc.status, "Installed")
-		self.assertEqual(mock_run.call_count, 6)
+		self.assertEqual(mock_run.call_count, 7)
 		cmds = [call.args[0] for call in mock_run.call_args_list]
 		self.assertIn("sl_bank_reconciliation", cmds[2])
 		self.assertEqual(cmds[4][-2:], ["--app", "sl_bank_reconciliation"])
+		self.assertEqual(cmds[6][-1], "restart")
 		for call in mock_run.call_args_list:
 			self.assertFalse(call.kwargs.get("shell", False))
 			self.assertFalse(call.kwargs.get("check", True))
@@ -778,7 +780,7 @@ class TestAppInstaller(unittest.TestCase):
 			self.assertEqual(doc.commits_behind, 0)
 			self.assertEqual(doc.installed_version, "0.2.0")
 			self.assertEqual(doc.available_version, "0.2.0")
-			self.assertEqual(mock_run.call_count, 6)
+			self.assertEqual(mock_run.call_count, 7)
 			cmds = [c.args[0] for c in mock_run.call_args_list]
 			self.assertIn("backup", cmds[0])
 			self.assertEqual(cmds[1], ["git", "fetch", "origin", "main"])
@@ -786,6 +788,7 @@ class TestAppInstaller(unittest.TestCase):
 			self.assertIn("migrate", cmds[3])
 			self.assertEqual(cmds[4][-3:], ["build", "--app", "sl_bank_reconciliation"])
 			self.assertIn("clear-cache", cmds[5])
+			self.assertEqual(cmds[6][-1], "restart")
 
 	def test_protected_core_apps_cannot_be_uninstalled_and_uninstall_job(self):
 		self.assertEqual(
@@ -842,12 +845,13 @@ class TestAppInstaller(unittest.TestCase):
 
 		self.assertNotIn("sl_bank_reconciliation", _DOCS_DB)
 		cmds = [c.args[0] for c in mock_run.call_args_list]
-		self.assertEqual(len(cmds), 4)
+		self.assertEqual(len(cmds), 5)
 		self.assertIn("backup", cmds[0])
 		self.assertEqual(cmds[1][-3:], ["uninstall-app", "sl_bank_reconciliation", "--yes"])
 		self.assertEqual(cmds[2][-2:], ["remove-app", "sl_bank_reconciliation"])
 		self.assertEqual(mock_run.call_args_list[2].kwargs.get("input"), "y\n")
 		self.assertIn("clear-cache", cmds[3])
+		self.assertEqual(cmds[4][-1], "restart")
 
 		# Failed entry whose app is already absent from site & bench still cleans up cleanly
 		failed_doc = AppInstaller(
@@ -866,7 +870,7 @@ class TestAppInstaller(unittest.TestCase):
 		):
 			_run_uninstall_job("erpnext_sri_lanka", remove_from_bench=1)
 		self.assertNotIn("erpnext_sri_lanka", _DOCS_DB)
-		self.assertEqual(mock_run2.call_count, 2)
+		self.assertEqual(mock_run2.call_count, 3)
 
 		# If uninstall-app succeeds (with --force retry) and remove-app returns non-zero (e.g. another site uses app),
 		# the site uninstall still completes and removes the App Installer record cleanly.
@@ -897,7 +901,7 @@ class TestAppInstaller(unittest.TestCase):
 		):
 			_run_uninstall_job("erpnext_sri_lanka", remove_from_bench=1)
 		self.assertNotIn("erpnext_sri_lanka", _DOCS_DB)
-		self.assertEqual(mock_run3.call_count, 5)
+		self.assertEqual(mock_run3.call_count, 6)
 
 		# Verify _cleanup_app_bench_files removes apps.txt entry and leftover folder cleanly
 		with tempfile.TemporaryDirectory() as tmpdir:
@@ -997,6 +1001,29 @@ class TestAppInstaller(unittest.TestCase):
 			self.assertEqual(res["available_version"], "16.61.0")
 			self.assertEqual(res["commits_behind"], 4)
 			self.assertEqual(res["update_status"], "Update Available")
+
+	def test_reload_web_server_touches_app_py_safely(self):
+		with tempfile.TemporaryDirectory() as tmpdir:
+			app_py = os.path.join(tmpdir, "apps", "frappe", "frappe", "app.py")
+			os.makedirs(os.path.dirname(app_py), exist_ok=True)
+			with open(app_py, "w", encoding="utf-8") as fh:
+				fh.write("# app.py\n")
+			os.utime(app_py, (1000.0, 1000.0))
+
+			# Even when bench restart exits 0 as a no-op (dev bench start), app.py is touched
+			noop_res = subprocess.CompletedProcess(args=["bench", "restart"], returncode=0, stdout="", stderr="")
+			with patch("app_installer.app_installer.doctype.app_installer.app_installer.subprocess.run", return_value=noop_res):
+				_reload_web_server(tmpdir, "bench")
+			self.assertGreater(os.stat(app_py).st_mtime, 1000.0)
+
+			# Errors in bench restart are swallowed safely and still touch app.py
+			os.utime(app_py, (1000.0, 1000.0))
+			with patch(
+				"app_installer.app_installer.doctype.app_installer.app_installer.subprocess.run",
+				side_effect=RuntimeError("supervisor unavailable"),
+			):
+				_reload_web_server(tmpdir, "bench")
+			self.assertGreater(os.stat(app_py).st_mtime, 1000.0)
 
 
 if __name__ == "__main__":
