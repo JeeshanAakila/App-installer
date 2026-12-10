@@ -525,6 +525,25 @@ def enqueue_install(name: str, force_retry: int | bool = 0) -> dict:
 	if getattr(doc, "update_status", None) == "Updating":
 		frappe.throw(_("Update is already in progress for {0}.").format(doc.name))
 
+	bench_dir = get_bench_path()
+	module_name = _resolve_module_name(doc.app_name, getattr(doc, "repo_link", None), bench_dir)
+	installed_apps = set(frappe.get_installed_apps() or []) if hasattr(frappe, "get_installed_apps") else set()
+	app_path = os.path.join(bench_dir, "apps", module_name) if module_name else ""
+	if module_name and module_name in installed_apps and app_path and os.path.isdir(app_path):
+		_ensure_app_in_apps_txt(bench_dir, module_name)
+		_apply_app_access(module_name, getattr(doc, "grant_roles", None))
+		installed_ver = _read_installed_version(bench_dir, module_name)
+		doc.status = "Installed"
+		doc.installed_version = installed_ver
+		doc.available_version = installed_ver
+		doc.commits_behind = 0
+		doc.update_status = "Up to Date"
+		doc.last_checked = _now_timestamp()
+		doc.log = "App '{0}' is already installed on this site; synced status and access.\n".format(module_name)
+		doc.save()
+		frappe.db.commit()
+		return {"name": doc.name, "status": doc.status}
+
 	doc.status = "Installing"
 	doc.log = "Queued installation...\n"
 	doc.save()
@@ -579,7 +598,8 @@ def sync_installed_apps() -> Dict[str, object]:
 		if target_name:
 			doc = frappe.get_doc("App Installer", target_name)
 			doc.check_permission("write")
-			if doc.status not in ("Installing", "Uninstalling") and getattr(doc, "update_status", None) != "Updating":
+			if doc.status != "Uninstalling" and getattr(doc, "update_status", None) != "Updating":
+				_ensure_app_in_apps_txt(bench_dir, module_name)
 				doc.db_set("status", "Installed")
 				doc.db_set("installed_version", installed_ver)
 				if not getattr(doc, "update_status", None):

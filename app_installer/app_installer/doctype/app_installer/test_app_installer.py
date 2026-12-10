@@ -648,13 +648,23 @@ class TestAppInstaller(unittest.TestCase):
 			)
 			self.assertEqual(_DOCS_DB["ERPNext"].installed_version, "16.54.0")
 
-			# Second sync updates existing docs
+			# Second sync updates existing docs and heals any stuck Installing record
+			_DOCS_DB["SL Bank Reconciliation"].status = "Installing"
 			with open(os.path.join(init_dir, "__init__.py"), "w", encoding="utf-8") as fh:
 				fh.write('__version__ = "1.0.6"\n')
 			with patch("app_installer.app_installer.doctype.app_installer.app_installer.get_bench_path", return_value=tmpdir):
 				res2 = sync_installed_apps()
 			self.assertEqual(sorted(res2["updated"]), ["ERPNext", "SL Bank Reconciliation"])
+			self.assertEqual(_DOCS_DB["SL Bank Reconciliation"].status, "Installed")
 			self.assertEqual(_DOCS_DB["SL Bank Reconciliation"].installed_version, "1.0.6")
+
+			# Re-running enqueue_install for an app already installed on site marks Installed cleanly
+			_DOCS_DB["SL Bank Reconciliation"].status = "Not Installed"
+			with patch("app_installer.app_installer.doctype.app_installer.app_installer.get_bench_path", return_value=tmpdir):
+				already_res = enqueue_install("SL Bank Reconciliation")
+			self.assertEqual(already_res["status"], "Installed")
+			self.assertEqual(_DOCS_DB["SL Bank Reconciliation"].installed_version, "1.0.6")
+			self.assertEqual(_DOCS_DB["SL Bank Reconciliation"].update_status, "Up to Date")
 
 	def test_check_updates_and_hourly_scheduler_notification(self):
 		if HAS_REAL_FRAPPE:

@@ -160,6 +160,10 @@ frappe.listview_settings["App Installer"] = {
 		if (!listview || !listview.$result) {
 			return;
 		}
+		if (listview._busy_poll_timer) {
+			clearTimeout(listview._busy_poll_timer);
+			listview._busy_poll_timer = null;
+		}
 		listview.$result.find(".list-subject a").each(function () {
 			var $link = $(this);
 			var raw_name = $link.attr("data-name") || $link.text();
@@ -169,6 +173,18 @@ frappe.listview_settings["App Installer"] = {
 				$link.attr("title", formatted);
 			}
 		});
+		var has_busy = (listview.data || []).some(
+			(d) =>
+				d &&
+				(d.status === "Installing" || d.status === "Uninstalling" || d.update_status === "Updating")
+		);
+		if (has_busy) {
+			listview._busy_poll_timer = setTimeout(() => {
+				if (typeof cur_list !== "undefined" && cur_list === listview && listview.refresh) {
+					listview.refresh();
+				}
+			}, 5000);
+		}
 	},
 
 	onload(listview) {
