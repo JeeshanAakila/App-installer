@@ -1,9 +1,36 @@
-function to_module_slug(value) {
-	return (value || "")
+function format_app_display_name(app_name) {
+	var tokens = {
+		erpnext: "ERPNext",
+		erp: "ERP",
+		sl: "SL",
+		hrms: "HRMS",
+		hr: "HR",
+		crm: "CRM",
+		pos: "POS",
+		api: "API",
+		ui: "UI",
+		ai: "AI",
+	};
+	var cleaned = (app_name || "")
+		.replace(/[^a-zA-Z0-9]+/g, " ")
 		.trim()
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "_")
-		.replace(/^_+|_+$/g, "");
+		.replace(/\s+/g, " ");
+	if (!cleaned || !/^[a-zA-Z]/.test(cleaned)) {
+		return "";
+	}
+	return cleaned
+		.split(" ")
+		.map((word) => {
+			var lower = word.toLowerCase();
+			if (Object.prototype.hasOwnProperty.call(tokens, lower)) {
+				return tokens[lower];
+			}
+			if (word === lower) {
+				return word.charAt(0).toUpperCase() + word.slice(1);
+			}
+			return word;
+		})
+		.join(" ");
 }
 
 function derive_app_name_from_url(repo_link) {
@@ -15,8 +42,7 @@ function derive_app_name_from_url(repo_link) {
 	if (repo.endsWith(".git")) {
 		repo = repo.slice(0, -4);
 	}
-	var slug = to_module_slug(repo);
-	return /^[a-z]/.test(slug) ? slug : "";
+	return format_app_display_name(repo);
 }
 
 function open_add_new_app_dialog(listview) {
@@ -44,7 +70,7 @@ function open_add_new_app_dialog(listview) {
 				fieldtype: "Data",
 				label: __("App Name"),
 				description: __(
-					"Auto-filled from GitHub URL if left blank; spaces and capitals convert automatically to lowercase underscores"
+					"Auto-filled from GitHub URL if left blank (e.g. ERPNext Sri Lanka — letters, digits, and spaces only)"
 				),
 			},
 			{
@@ -92,17 +118,7 @@ function open_add_new_app_dialog(listview) {
 	d.show();
 }
 
-function format_app_display_name(app_name) {
-	var cleaned = (app_name || "")
-		.replace(/[^a-zA-Z0-9]+/g, " ")
-		.trim()
-		.replace(/\s+/g, " ")
-		.toLowerCase();
-	if (!cleaned) {
-		return "";
-	}
-	return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-}
+// Display formatter uses top-level format_app_display_name helper.
 
 frappe.listview_settings["App Installer"] = {
 	hide_name_column: true,

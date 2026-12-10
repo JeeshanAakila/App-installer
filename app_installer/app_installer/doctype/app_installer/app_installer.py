@@ -14,10 +14,22 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_bench_path
 
-APP_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\Z")
+APP_NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9 ]*\Z")
 MODULE_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\Z")
 APP_NAME_INPUT_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_ ]*\Z")
-_LEGACY_DISPLAY_NAME_PATTERN = re.compile(r"^[A-Z][a-z0-9 ]*\Z")
+_LEGACY_APP_NAME_PATTERN = MODULE_NAME_PATTERN
+KNOWN_DISPLAY_TOKENS = {
+	"erpnext": "ERPNext",
+	"erp": "ERP",
+	"sl": "SL",
+	"hrms": "HRMS",
+	"hr": "HR",
+	"crm": "CRM",
+	"pos": "POS",
+	"api": "API",
+	"ui": "UI",
+	"ai": "AI",
+}
 GITHUB_URL_PATTERN = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?/?\Z")
 BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9_./-]+\Z")
 PROTECTED_CORE_APPS = frozenset({"frappe", "erpnext", "hrms", "payments", "webshop", "app_installer"})
@@ -32,11 +44,20 @@ CORE_APP_REPOS = {
 
 
 def format_app_display_name(value: Optional[str]) -> str:
-	"""Format an app or repo name with leading capital, lowercase rest, digits, and spaces only."""
-	cleaned = re.sub(r"[^a-zA-Z0-9]+", " ", (value or "").strip()).strip().lower()
+	"""Format an app or repo name into a clean human-readable title (e.g. erpnext_sri_lanka -> ERPNext Sri Lanka)."""
+	cleaned = re.sub(r"[^a-zA-Z0-9]+", " ", (value or "").strip()).strip()
 	if not cleaned or not cleaned[0].isalpha():
 		return ""
-	return cleaned[0].upper() + cleaned[1:]
+	words: List[str] = []
+	for word in cleaned.split():
+		lower = word.lower()
+		if lower in KNOWN_DISPLAY_TOKENS:
+			words.append(KNOWN_DISPLAY_TOKENS[lower])
+		elif word.islower():
+			words.append(word[0].upper() + word[1:])
+		else:
+			words.append(word)
+	return " ".join(words)
 
 
 def _to_module_slug(value: Optional[str]) -> str:
@@ -45,14 +66,12 @@ def _to_module_slug(value: Optional[str]) -> str:
 
 
 def normalize_app_name(value: Optional[str]) -> str:
-	"""Normalize valid letters/digits/spaces/underscores App Name into standard Frappe snake_case."""
+	"""Preserve clean display App Name or convert underscore slugs (e.g. erpnext_sri_lanka -> ERPNext Sri Lanka)."""
 	raw = (value or "").strip()
-	if APP_NAME_PATTERN.match(raw):
-		return raw
-	if APP_NAME_INPUT_PATTERN.match(raw):
-		slug = _to_module_slug(raw)
-		if APP_NAME_PATTERN.match(slug):
-			return slug
+	if "_" in raw and APP_NAME_INPUT_PATTERN.match(raw):
+		formatted = format_app_display_name(raw)
+		if APP_NAME_PATTERN.match(formatted):
+			return formatted
 	return raw
 
 
@@ -242,8 +261,14 @@ def _strip_prefix(value: str, prefix: str) -> str:
 
 
 def derive_app_name_from_repo(repo_link: str | None) -> str:
-	"""Derive a standard Frappe app_name (lowercase, digits, underscores) from a GitHub URL."""
-	return _derive_repo_slug(repo_link)
+	"""Derive a human-readable App Name (e.g. ERPNext Sri Lanka) from a GitHub URL."""
+	raw = (repo_link or "").strip().rstrip("/")
+	if not raw or "/" not in raw:
+		return ""
+	repo_part = raw.rsplit("/", 1)[-1]
+	if repo_part.endswith(".git"):
+		repo_part = repo_part[:-4]
+	return format_app_display_name(repo_part)
 
 
 def parse_grant_roles(grant_roles: str | None) -> list[str]:
@@ -276,15 +301,11 @@ def validate_app_installer_inputs(
 	"""Validate app_name, GitHub HTTPS repo_link, and git branch against strict allowlists."""
 	app_val = app_name or ""
 	if not APP_NAME_PATTERN.match(app_val):
-		is_legacy = bool(
-			allow_legacy_app_name
-			and _LEGACY_DISPLAY_NAME_PATTERN.match(app_val)
-			and MODULE_NAME_PATTERN.match(_to_module_slug(app_val))
-		)
+		is_legacy = bool(allow_legacy_app_name and _LEGACY_APP_NAME_PATTERN.match(app_val))
 		if not is_legacy:
 			frappe.throw(
 				_(
-					"App Name must start with a letter and contain only letters, digits, spaces, and underscores (no special characters)."
+					"App Name must start with a letter and contain only letters, digits, and spaces (no underscores or special characters)."
 				)
 			)
 
@@ -543,18 +564,19 @@ def sync_installed_apps() -> Dict[str, object]:
 			continue
 
 		display_name = format_app_display_name(module_name)
+		if not display_name or not APP_NAME_PATTERN.match(display_name):
+			skipped.append(module_name)
+			continue
+
 		installed_ver = _read_installed_version(bench_dir, module_name)
-		has_canonical = bool(db_exists("App Installer", module_name)) if callable(db_exists) else False
-		has_legacy = (
-			not has_canonical
-			and bool(display_name)
-			and display_name != module_name
-			and bool(db_exists("App Installer", display_name))
-			if callable(db_exists)
-			else False
-		)
-		if has_canonical or has_legacy:
-			target_name = module_name if has_canonical else display_name
+		old_display_name = module_name.replace("_", " ").strip().capitalize()
+		target_name = None
+		for candidate in (display_name, old_display_name, module_name):
+			if candidate and callable(db_exists) and db_exists("App Installer", candidate):
+				target_name = candidate
+				break
+
+		if target_name:
 			doc = frappe.get_doc("App Installer", target_name)
 			doc.check_permission("write")
 			if doc.status not in ("Installing", "Uninstalling") and getattr(doc, "update_status", None) != "Updating":
@@ -571,7 +593,7 @@ def sync_installed_apps() -> Dict[str, object]:
 			doc = frappe.get_doc(
 				{
 					"doctype": "App Installer",
-					"app_name": module_name,
+					"app_name": display_name,
 					"repo_link": repo_link,
 					"branch": branch,
 					"grant_roles": "System Manager",
@@ -586,7 +608,7 @@ def sync_installed_apps() -> Dict[str, object]:
 				doc.insert()
 			else:
 				doc.save()
-			created.append(module_name)
+			created.append(display_name)
 
 	frappe.db.commit()
 	return {
@@ -943,7 +965,7 @@ def enqueue_uninstall(name: str, remove_from_bench: int = 1) -> Dict[str, object
 	doc.check_permission("write")
 	if is_protected_core_app(doc.app_name):
 		frappe.throw(_("Cannot uninstall protected core app '{0}'.").format(doc.app_name))
-	if not APP_NAME_PATTERN.match(doc.app_name or "") and not _LEGACY_DISPLAY_NAME_PATTERN.match(doc.app_name or ""):
+	if not APP_NAME_PATTERN.match(doc.app_name or "") and not _LEGACY_APP_NAME_PATTERN.match(doc.app_name or ""):
 		frappe.throw(_("Invalid App Name: {0}").format(doc.app_name))
 	_check_busy_state(doc)
 	if doc.status not in ("Installed", "Failed"):

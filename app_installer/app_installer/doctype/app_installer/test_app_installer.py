@@ -195,7 +195,7 @@ class TestAppInstaller(unittest.TestCase):
 			"https://github.com/my-org_1/my.custom-app.git",
 		]
 		for url in valid_urls:
-			validate_app_installer_inputs("sl_bank_reconciliation", url, "main")
+			validate_app_installer_inputs("SL Bank Reconciliation", url, "main")
 
 	def test_rejects_invalid_and_shell_injection_urls(self):
 		invalid_urls = [
@@ -214,17 +214,16 @@ class TestAppInstaller(unittest.TestCase):
 		for url in invalid_urls:
 			with self.subTest(url=url):
 				with self.assertRaises(frappe.ValidationError):
-					validate_app_installer_inputs("my_app", url, "main")
+					validate_app_installer_inputs("My App", url, "main")
 
 	def test_rejects_invalid_app_names(self):
 		invalid_names = [
 			"",
-			"My app",
+			"sl_bank_reconciliation",
+			"erpnext_sri_lanka",
+			"my_app",
 			"My_app",
-			"Sl bank reconciliation",
-			"Payroll ERP Next",
 			"my-app",
-			"my app",
 			"1app",
 			"app@1",
 			"app;ls",
@@ -236,16 +235,16 @@ class TestAppInstaller(unittest.TestCase):
 					validate_app_installer_inputs(app_name, "https://github.com/org/repo.git", "main")
 
 		for valid_name in [
-			"frappe",
-			"sl_bank_reconciliation",
-			"payroll_erp_next",
-			"payroll_2026_app",
+			"ERPNext Sri Lanka",
+			"SL Bank Reconciliation",
+			"Payroll ERP Next",
+			"Payroll 2026 App",
 		]:
 			with self.subTest(valid_name=valid_name):
 				validate_app_installer_inputs(valid_name, "https://github.com/org/repo.git", "main")
 
 		validate_app_installer_inputs(
-			"Sl bank reconciliation",
+			"sl_bank_reconciliation",
 			"https://github.com/org/repo.git",
 			"main",
 			allow_legacy_app_name=True,
@@ -263,10 +262,10 @@ class TestAppInstaller(unittest.TestCase):
 		for branch in invalid_branches:
 			with self.subTest(branch=branch):
 				with self.assertRaises(frappe.ValidationError):
-					validate_app_installer_inputs("my_app", "https://github.com/org/repo.git", branch)
+					validate_app_installer_inputs("My App", "https://github.com/org/repo.git", branch)
 
 		# Valid branches with slashes/dots/hyphens pass
-		validate_app_installer_inputs("my_app", "https://github.com/org/repo.git", "release/v1.0-rc1")
+		validate_app_installer_inputs("My App", "https://github.com/org/repo.git", "release/v1.0-rc1")
 
 	def test_system_manager_permission_enforcement(self):
 		if HAS_REAL_FRAPPE:
@@ -281,8 +280,8 @@ class TestAppInstaller(unittest.TestCase):
 			return
 
 		doc = AppInstaller(
-			name="sl_bank_reconciliation",
-			app_name="sl_bank_reconciliation",
+			name="SL Bank Reconciliation",
+			app_name="SL Bank Reconciliation",
 			repo_link="https://github.com/JeeshanAakila/ERPNext_Master.git",
 			branch="main",
 			status="Not Installed",
@@ -292,25 +291,25 @@ class TestAppInstaller(unittest.TestCase):
 		frappe.local.user_roles = ["Accounts User"]
 		self.assertFalse(has_app_permission())
 		with self.assertRaises(frappe.PermissionError):
-			enqueue_install("sl_bank_reconciliation")
+			enqueue_install("SL Bank Reconciliation")
 
 		frappe.local.user_roles = ["System Manager"]
 		self.assertTrue(has_app_permission())
-		res = enqueue_install("sl_bank_reconciliation")
+		res = enqueue_install("SL Bank Reconciliation")
 		self.assertEqual(res["status"], "Installing")
 		frappe.enqueue.assert_called_once()
 
 		# Duplicate enqueue while Installing is rejected
 		with self.assertRaises(frappe.ValidationError):
-			enqueue_install("sl_bank_reconciliation")
+			enqueue_install("SL Bank Reconciliation")
 
 	def test_run_install_job_executes_bench_without_shell(self):
 		if HAS_REAL_FRAPPE:
 			return
 
 		doc = AppInstaller(
-			name="sl_bank_reconciliation",
-			app_name="sl_bank_reconciliation",
+			name="SL Bank Reconciliation",
+			app_name="SL Bank Reconciliation",
 			repo_link="https://github.com/JeeshanAakila/ERPNext_Master.git",
 			branch="main",
 			status="Installing",
@@ -324,7 +323,7 @@ class TestAppInstaller(unittest.TestCase):
 			patch("app_installer.app_installer.doctype.app_installer.app_installer._read_required_apps", return_value=[]),
 			patch("app_installer.app_installer.doctype.app_installer.app_installer._ensure_app_in_apps_txt", return_value=True),
 		):
-			_run_install_job("sl_bank_reconciliation")
+			_run_install_job("SL Bank Reconciliation")
 
 		self.assertEqual(doc.status, "Installed")
 		self.assertEqual(mock_run.call_count, 6)
@@ -341,8 +340,8 @@ class TestAppInstaller(unittest.TestCase):
 			return
 
 		doc = AppInstaller(
-			name="sl_bank_reconciliation",
-			app_name="sl_bank_reconciliation",
+			name="SL Bank Reconciliation",
+			app_name="SL Bank Reconciliation",
 			repo_link="https://github.com/JeeshanAakila/ERPNext_Master.git",
 			branch="main",
 			status="Installing",
@@ -360,7 +359,7 @@ class TestAppInstaller(unittest.TestCase):
 			patch("app_installer.app_installer.doctype.app_installer.app_installer._read_required_apps", return_value=[]),
 			patch("app_installer.app_installer.doctype.app_installer.app_installer._ensure_app_in_apps_txt", return_value=False),
 		):
-			_run_install_job("sl_bank_reconciliation")
+			_run_install_job("SL Bank Reconciliation")
 
 		self.assertEqual(doc.status, "Failed")
 		self.assertEqual(mock_run.call_count, 2)
@@ -377,8 +376,8 @@ class TestAppInstaller(unittest.TestCase):
 				fh.write("frappe\nerpnext\n")
 
 			bdoc = AppInstaller(
-				name="broken_app",
-				app_name="broken_app",
+				name="Broken App",
+				app_name="Broken App",
 				repo_link="https://github.com/org/broken_app.git",
 				branch="main",
 				status="Installing",
@@ -393,7 +392,7 @@ class TestAppInstaller(unittest.TestCase):
 				patch("app_installer.app_installer.doctype.app_installer.app_installer.get_bench_path", return_value=tmpdir),
 				patch("app_installer.app_installer.doctype.app_installer.app_installer.subprocess.run", side_effect=fail_steps),
 			):
-				_run_install_job("broken_app")
+				_run_install_job("Broken App")
 
 			self.assertEqual(bdoc.status, "Failed")
 			with open(apps_txt, encoding="utf-8") as fh:
@@ -426,8 +425,8 @@ class TestAppInstaller(unittest.TestCase):
 			self.assertEqual(_read_required_apps(tmpdir, "worksight_hrms"), ["erpnext", "hrms"])
 
 			doc = AppInstaller(
-				name="worksight_hrms",
-				app_name="worksight_hrms",
+				name="Worksight HRMS",
+				app_name="Worksight HRMS",
 				repo_link="https://github.com/AfhamSathath/worksight_hrms",
 				branch="main",
 				status="Installing",
@@ -439,7 +438,7 @@ class TestAppInstaller(unittest.TestCase):
 				patch("app_installer.app_installer.doctype.app_installer.app_installer.get_bench_path", return_value=tmpdir),
 				patch("app_installer.app_installer.doctype.app_installer.app_installer.subprocess.run", return_value=fake_result) as mock_run,
 			):
-				_run_install_job("worksight_hrms")
+				_run_install_job("Worksight HRMS")
 
 			self.assertEqual(doc.status, "Installed")
 			cmds = [call.args[0] for call in mock_run.call_args_list]
@@ -496,8 +495,8 @@ class TestAppInstaller(unittest.TestCase):
 			return
 
 		doc = AppInstaller(
-			name="sl_bank_reconciliation",
-			app_name="sl_bank_reconciliation",
+			name="SL Bank Reconciliation",
+			app_name="SL Bank Reconciliation",
 			repo_link="https://github.com/JeeshanAakila/ERPNext_Master.git",
 			branch="main",
 			status="Installing",
@@ -521,7 +520,7 @@ class TestAppInstaller(unittest.TestCase):
 			patch("app_installer.app_installer.doctype.app_installer.app_installer._read_required_apps", return_value=[]),
 			patch("app_installer.app_installer.doctype.app_installer.app_installer._ensure_app_in_apps_txt", return_value=True),
 		):
-			_run_install_job("sl_bank_reconciliation")
+			_run_install_job("SL Bank Reconciliation")
 
 		self.assertEqual(doc.status, "Installed")
 		cmds = [call.args[0] for call in mock_run.call_args_list]
@@ -531,9 +530,13 @@ class TestAppInstaller(unittest.TestCase):
 	def test_derive_app_name_and_add_new_app_with_access(self):
 		self.assertEqual(
 			derive_app_name_from_repo("https://github.com/sivathees/erpnext_sri_lanka.git"),
-			"erpnext_sri_lanka",
+			"ERPNext Sri Lanka",
 		)
-		self.assertEqual(derive_app_name_from_repo("https://github.com/org/my-cool.app/"), "my_cool_app")
+		self.assertEqual(
+			derive_app_name_from_repo("https://github.com/JeeshanAakila/sl_bank_reconciliation.git"),
+			"SL Bank Reconciliation",
+		)
+		self.assertEqual(derive_app_name_from_repo("https://github.com/org/my-cool.app/"), "My Cool App")
 		self.assertEqual(parse_grant_roles(" System Manager, HR Manager , System Manager "), ["System Manager", "HR Manager"])
 		self.assertEqual(parse_grant_roles(""), ["System Manager"])
 
@@ -547,11 +550,12 @@ class TestAppInstaller(unittest.TestCase):
 		)
 		doc.before_validate()
 		doc.validate()
-		self.assertEqual(doc.app_name, "worksight_hrms")
+		self.assertEqual(doc.app_name, "Worksight HRMS")
 		self.assertEqual(doc.branch, "main")
 
-		# Title-style App Name normalizes cleanly to standard Frappe snake_case
-		self.assertEqual(normalize_app_name("Payroll ERP Next"), "payroll_erp_next")
+		# Underscore slugs format into readable App Names while title-style names are preserved
+		self.assertEqual(normalize_app_name("erpnext_sri_lanka"), "ERPNext Sri Lanka")
+		self.assertEqual(normalize_app_name("Payroll ERP Next"), "Payroll ERP Next")
 		self.assertEqual(normalize_app_name("Payroll@1"), "Payroll@1")
 		title_doc = AppInstaller(
 			repo_link="https://github.com/sivathees/erpnext_sri_lanka.git",
@@ -560,7 +564,7 @@ class TestAppInstaller(unittest.TestCase):
 		)
 		title_doc.before_validate()
 		title_doc.validate()
-		self.assertEqual(title_doc.app_name, "payroll_erp_next")
+		self.assertEqual(title_doc.app_name, "Payroll ERP Next")
 
 		with self.assertRaises(frappe.ValidationError):
 			add_new_app(
@@ -574,7 +578,7 @@ class TestAppInstaller(unittest.TestCase):
 			grant_roles="System Manager, HR Manager",
 			install_now=0,
 		)
-		self.assertEqual(res["name"], "worksight_hrms")
+		self.assertEqual(res["name"], "Worksight HRMS")
 		self.assertEqual(res["status"], "Not Installed")
 
 		# Updating existing entry and queueing install works cleanly
@@ -589,14 +593,14 @@ class TestAppInstaller(unittest.TestCase):
 
 		# Stuck Installing rejects normal enqueue, allows force_retry=1
 		with self.assertRaises(frappe.ValidationError):
-			enqueue_install("worksight_hrms")
-		retry_res = enqueue_install("worksight_hrms", force_retry=1)
+			enqueue_install("Worksight HRMS")
+		retry_res = enqueue_install("Worksight HRMS", force_retry=1)
 		self.assertEqual(retry_res["status"], "Installing")
 
 		# grant_app_access configures access and logs result
-		access_res = grant_app_access("worksight_hrms", roles="System Manager, HR User")
+		access_res = grant_app_access("Worksight HRMS", roles="System Manager, HR User")
 		self.assertEqual(access_res["roles"], ["System Manager", "HR User"])
-		self.assertIn("Configure App Access", _DOCS_DB["worksight_hrms"].log)
+		self.assertIn("Configure App Access", _DOCS_DB["Worksight HRMS"].log)
 
 	def test_version_extraction_and_sync_installed_apps(self):
 		self.assertEqual(_extract_version_from_source('__version__ = "1.2.3"\n'), "1.2.3")
@@ -634,21 +638,21 @@ class TestAppInstaller(unittest.TestCase):
 			):
 				res = sync_installed_apps()
 
-			self.assertEqual(sorted(res["created"]), ["erpnext", "sl_bank_reconciliation"])
-			self.assertEqual(_DOCS_DB["sl_bank_reconciliation"].installed_version, "1.0.5")
+			self.assertEqual(sorted(res["created"]), ["ERPNext", "SL Bank Reconciliation"])
+			self.assertEqual(_DOCS_DB["SL Bank Reconciliation"].installed_version, "1.0.5")
 			self.assertEqual(
-				_DOCS_DB["sl_bank_reconciliation"].repo_link,
+				_DOCS_DB["SL Bank Reconciliation"].repo_link,
 				"https://github.com/JeeshanAakila/erpnext_master.git",
 			)
-			self.assertEqual(_DOCS_DB["erpnext"].installed_version, "16.54.0")
+			self.assertEqual(_DOCS_DB["ERPNext"].installed_version, "16.54.0")
 
 			# Second sync updates existing docs
 			with open(os.path.join(init_dir, "__init__.py"), "w", encoding="utf-8") as fh:
 				fh.write('__version__ = "1.0.6"\n')
 			with patch("app_installer.app_installer.doctype.app_installer.app_installer.get_bench_path", return_value=tmpdir):
 				res2 = sync_installed_apps()
-			self.assertEqual(sorted(res2["updated"]), ["erpnext", "sl_bank_reconciliation"])
-			self.assertEqual(_DOCS_DB["sl_bank_reconciliation"].installed_version, "1.0.6")
+			self.assertEqual(sorted(res2["updated"]), ["ERPNext", "SL Bank Reconciliation"])
+			self.assertEqual(_DOCS_DB["SL Bank Reconciliation"].installed_version, "1.0.6")
 
 	def test_check_updates_and_hourly_scheduler_notification(self):
 		if HAS_REAL_FRAPPE:

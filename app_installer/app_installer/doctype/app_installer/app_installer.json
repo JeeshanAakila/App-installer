@@ -31,7 +31,7 @@
    "reqd": 1
   },
   {
-   "description": "Frappe app name or title (e.g. sl_bank_reconciliation or Payroll ERP Next); spaces and capitals convert automatically to lowercase underscores (auto-filled from repository link if blank)",
+   "description": "Human-readable App Name using letters, digits, and spaces (e.g. ERPNext Sri Lanka). Auto-filled from repository link if blank.",
    "fieldname": "app_name",
    "fieldtype": "Data",
    "in_list_view": 1,

@@ -23,6 +23,41 @@ function is_app_busy(doc) {
 	);
 }
 
+function format_app_display_name(app_name) {
+	var tokens = {
+		erpnext: "ERPNext",
+		erp: "ERP",
+		sl: "SL",
+		hrms: "HRMS",
+		hr: "HR",
+		crm: "CRM",
+		pos: "POS",
+		api: "API",
+		ui: "UI",
+		ai: "AI",
+	};
+	var cleaned = (app_name || "")
+		.replace(/[^a-zA-Z0-9]+/g, " ")
+		.trim()
+		.replace(/\s+/g, " ");
+	if (!cleaned || !/^[a-zA-Z]/.test(cleaned)) {
+		return "";
+	}
+	return cleaned
+		.split(" ")
+		.map((word) => {
+			var lower = word.toLowerCase();
+			if (Object.prototype.hasOwnProperty.call(tokens, lower)) {
+				return tokens[lower];
+			}
+			if (word === lower) {
+				return word.charAt(0).toUpperCase() + word.slice(1);
+			}
+			return word;
+		})
+		.join(" ");
+}
+
 function derive_app_name_from_repo(repo_link) {
 	var raw = (repo_link || "").trim().replace(/\/+$/, "");
 	if (!raw || !raw.includes("/")) {
@@ -32,8 +67,7 @@ function derive_app_name_from_repo(repo_link) {
 	if (repo.endsWith(".git")) {
 		repo = repo.slice(0, -4);
 	}
-	var slug = to_module_slug(repo);
-	return /^[a-z]/.test(slug) ? slug : "";
+	return format_app_display_name(repo);
 }
 
 function stop_install_polling(frm) {
