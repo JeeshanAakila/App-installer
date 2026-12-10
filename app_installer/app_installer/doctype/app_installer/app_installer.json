@@ -31,7 +31,7 @@
    "reqd": 1
   },
   {
-   "description": "Must start with a capital letter and contain only lowercase letters, digits, and spaces (auto-filled from repository link if blank)",
+   "description": "Standard Frappe app name: must start with a lowercase letter and contain only lowercase letters, digits, and underscores (auto-filled from repository link if blank)",
    "fieldname": "app_name",
    "fieldtype": "Data",
    "in_list_view": 1,

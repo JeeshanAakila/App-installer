@@ -1,3 +1,11 @@
+function to_module_slug(value) {
+	return (value || "")
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "_")
+		.replace(/^_+|_+$/g, "");
+}
+
 function derive_app_name_from_url(repo_link) {
 	var raw = (repo_link || "").trim().replace(/\/+$/, "");
 	if (!raw || !raw.includes("/")) {
@@ -7,7 +15,8 @@ function derive_app_name_from_url(repo_link) {
 	if (repo.endsWith(".git")) {
 		repo = repo.slice(0, -4);
 	}
-	return format_app_display_name(repo);
+	var slug = to_module_slug(repo);
+	return /^[a-z]/.test(slug) ? slug : "";
 }
 
 function open_add_new_app_dialog(listview) {
@@ -35,7 +44,7 @@ function open_add_new_app_dialog(listview) {
 				fieldtype: "Data",
 				label: __("App Name"),
 				description: __(
-					"Auto-filled from GitHub URL if left blank (capital first letter, lowercase letters, digits, and spaces only)"
+					"Auto-filled from GitHub URL if left blank (lowercase letters, digits, and underscores only)"
 				),
 			},
 			{

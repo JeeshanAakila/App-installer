@@ -32,15 +32,8 @@ function derive_app_name_from_repo(repo_link) {
 	if (repo.endsWith(".git")) {
 		repo = repo.slice(0, -4);
 	}
-	var cleaned = repo
-		.replace(/[^a-zA-Z0-9]+/g, " ")
-		.trim()
-		.replace(/\s+/g, " ")
-		.toLowerCase();
-	if (!cleaned || !/^[a-z]/.test(cleaned)) {
-		return "";
-	}
-	return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+	var slug = to_module_slug(repo);
+	return /^[a-z]/.test(slug) ? slug : "";
 }
 
 function stop_install_polling(frm) {
