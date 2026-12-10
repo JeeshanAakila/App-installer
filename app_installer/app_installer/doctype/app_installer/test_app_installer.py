@@ -167,6 +167,7 @@ from app_installer.app_installer.doctype.app_installer.app_installer import (
 	enqueue_update,
 	grant_app_access,
 	is_protected_core_app,
+	normalize_app_name,
 	parse_grant_roles,
 	scheduled_check_updates,
 	sync_installed_apps,
@@ -548,6 +549,25 @@ class TestAppInstaller(unittest.TestCase):
 		doc.validate()
 		self.assertEqual(doc.app_name, "worksight_hrms")
 		self.assertEqual(doc.branch, "main")
+
+		# Title-style App Name normalizes cleanly to standard Frappe snake_case
+		self.assertEqual(normalize_app_name("Payroll ERP Next"), "payroll_erp_next")
+		self.assertEqual(normalize_app_name("Payroll@1"), "Payroll@1")
+		title_doc = AppInstaller(
+			repo_link="https://github.com/sivathees/erpnext_sri_lanka.git",
+			app_name="Payroll ERP Next",
+			branch="main",
+		)
+		title_doc.before_validate()
+		title_doc.validate()
+		self.assertEqual(title_doc.app_name, "payroll_erp_next")
+
+		with self.assertRaises(frappe.ValidationError):
+			add_new_app(
+				repo_link="https://github.com/sivathees/erpnext_sri_lanka.git",
+				app_name="Payroll@1",
+				install_now=0,
+			)
 
 		res = add_new_app(
 			repo_link="https://github.com/AfhamSathath/worksight_hrms.git",

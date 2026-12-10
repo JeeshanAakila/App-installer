@@ -31,7 +31,7 @@
    "reqd": 1
   },
   {
-   "description": "Standard Frappe app name: must start with a lowercase letter and contain only lowercase letters, digits, and underscores (auto-filled from repository link if blank)",
+   "description": "Frappe app name or title (e.g. sl_bank_reconciliation or Payroll ERP Next); spaces and capitals convert automatically to lowercase underscores (auto-filled from repository link if blank)",
    "fieldname": "app_name",
    "fieldtype": "Data",
    "in_list_view": 1,

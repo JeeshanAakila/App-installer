@@ -16,6 +16,7 @@ from frappe.utils import get_bench_path
 
 APP_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\Z")
 MODULE_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\Z")
+APP_NAME_INPUT_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_ ]*\Z")
 _LEGACY_DISPLAY_NAME_PATTERN = re.compile(r"^[A-Z][a-z0-9 ]*\Z")
 GITHUB_URL_PATTERN = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?/?\Z")
 BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9_./-]+\Z")
@@ -41,6 +42,18 @@ def format_app_display_name(value: Optional[str]) -> str:
 def _to_module_slug(value: Optional[str]) -> str:
 	"""Convert a display App Name or repo segment into a lowercase underscore Python module slug."""
 	return re.sub(r"[^a-z0-9]+", "_", (value or "").strip().lower()).strip("_")
+
+
+def normalize_app_name(value: Optional[str]) -> str:
+	"""Normalize valid letters/digits/spaces/underscores App Name into standard Frappe snake_case."""
+	raw = (value or "").strip()
+	if APP_NAME_PATTERN.match(raw):
+		return raw
+	if APP_NAME_INPUT_PATTERN.match(raw):
+		slug = _to_module_slug(raw)
+		if APP_NAME_PATTERN.match(slug):
+			return slug
+	return raw
 
 
 def _derive_repo_slug(repo_link: Optional[str]) -> str:
@@ -271,7 +284,7 @@ def validate_app_installer_inputs(
 		if not is_legacy:
 			frappe.throw(
 				_(
-					"App Name must start with a lowercase letter and contain only lowercase letters, digits, and underscores."
+					"App Name must start with a letter and contain only letters, digits, spaces, and underscores (no special characters)."
 				)
 			)
 
@@ -299,6 +312,11 @@ class AppInstaller(Document):
 		self.repo_link = (self.repo_link or "").strip()
 		self.app_name = (self.app_name or "").strip()
 		self.branch = (self.branch or "").strip() or "main"
+		is_unsaved = not getattr(self, "name", None) or (
+			callable(getattr(self, "is_new", None)) and self.is_new()
+		)
+		if is_unsaved and self.app_name:
+			self.app_name = normalize_app_name(self.app_name)
 		if not self.app_name and self.repo_link:
 			derived = derive_app_name_from_repo(self.repo_link)
 			if derived:
@@ -404,7 +422,8 @@ def add_new_app(
 	_require_app_installer_access("create")
 
 	clean_repo = (repo_link or "").strip()
-	clean_app = (app_name or "").strip() or derive_app_name_from_repo(clean_repo)
+	raw_app = (app_name or "").strip()
+	clean_app = normalize_app_name(raw_app) if raw_app else derive_app_name_from_repo(clean_repo)
 	clean_branch = (branch or "").strip() or "main"
 	clean_roles = (grant_roles or "").strip() or "System Manager"
 	validate_app_installer_inputs(clean_app, clean_repo, clean_branch)

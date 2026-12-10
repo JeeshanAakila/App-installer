@@ -44,7 +44,7 @@ function open_add_new_app_dialog(listview) {
 				fieldtype: "Data",
 				label: __("App Name"),
 				description: __(
-					"Auto-filled from GitHub URL if left blank (lowercase letters, digits, and underscores only)"
+					"Auto-filled from GitHub URL if left blank; spaces and capitals convert automatically to lowercase underscores"
 				),
 			},
 			{
