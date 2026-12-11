@@ -576,7 +576,26 @@ def sync_installed_apps() -> Dict[str, object]:
 	updated: List[str] = []
 	skipped: List[str] = []
 
-	db_exists = getattr(getattr(frappe, "db", None), "exists", None)
+	existing_rows = (
+		list(frappe.get_all("App Installer", fields=["name", "app_name", "repo_link"]) or [])
+		if hasattr(frappe, "get_all")
+		else []
+	)
+	exact_names: Dict[str, str] = {}
+	lower_names: Dict[str, str] = {}
+	by_module: Dict[str, str] = {}
+	for row in existing_rows:
+		r_name = row.get("name") if isinstance(row, dict) else getattr(row, "name", None)
+		r_app = row.get("app_name") if isinstance(row, dict) else getattr(row, "app_name", None)
+		r_repo = row.get("repo_link") if isinstance(row, dict) else getattr(row, "repo_link", None)
+		if not r_name:
+			continue
+		exact_names[r_name] = r_name
+		lower_names.setdefault(r_name.lower(), r_name)
+		resolved_mod = _resolve_module_name(r_app or r_name, r_repo, bench_dir)
+		if resolved_mod:
+			by_module.setdefault(resolved_mod, r_name)
+
 	for module_name in installed_apps:
 		if not MODULE_NAME_PATTERN.match(module_name or ""):
 			skipped.append(module_name)
@@ -589,17 +608,26 @@ def sync_installed_apps() -> Dict[str, object]:
 
 		installed_ver = _read_installed_version(bench_dir, module_name)
 		old_display_name = module_name.replace("_", " ").strip().capitalize()
-		target_name = None
-		for candidate in (display_name, old_display_name, module_name):
-			if candidate and callable(db_exists) and db_exists("App Installer", candidate):
-				target_name = candidate
-				break
+		target_name = (
+			exact_names.get(display_name)
+			or exact_names.get(old_display_name)
+			or exact_names.get(module_name)
+			or lower_names.get(display_name.lower())
+			or lower_names.get(module_name.lower())
+			or by_module.get(module_name)
+		)
 
 		if target_name:
 			doc = frappe.get_doc("App Installer", target_name)
 			doc.check_permission("write")
 			if doc.status != "Uninstalling" and getattr(doc, "update_status", None) != "Updating":
-				if doc.name != display_name and hasattr(frappe, "rename_doc"):
+				should_rename = doc.name != display_name and (
+					"_" in doc.name
+					or doc.name == old_display_name
+					or doc.name.lower() == display_name.lower()
+					or doc.name.lower() == module_name.lower()
+				)
+				if should_rename and hasattr(frappe, "rename_doc"):
 					try:
 						renamed = frappe.rename_doc(
 							"App Installer",
@@ -611,7 +639,7 @@ def sync_installed_apps() -> Dict[str, object]:
 						doc = frappe.get_doc("App Installer", renamed or display_name)
 					except Exception:
 						pass
-				if doc.app_name != display_name:
+				if doc.name == display_name and doc.app_name != display_name:
 					doc.db_set("app_name", display_name)
 				_ensure_app_in_apps_txt(bench_dir, module_name)
 				doc.db_set("status", "Installed")
