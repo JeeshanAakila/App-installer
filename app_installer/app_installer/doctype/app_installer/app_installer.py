@@ -329,6 +329,11 @@ def validate_app_installer_inputs(
 class AppInstaller(Document):
 	"""DocType representing a standalone GitHub Frappe app to install via bench."""
 
+	def autoname(self):
+		# Frappe blocks a doc name equal to its DocType name ("App Installer").
+		if (self.app_name or "").strip().lower() == "app installer":
+			self.name = "app-installer"
+
 	def before_validate(self):
 		self.repo_link = (self.repo_link or "").strip()
 		self.app_name = (self.app_name or "").strip()
@@ -628,18 +633,20 @@ def sync_installed_apps() -> Dict[str, object]:
 					or doc.name.lower() == module_name.lower()
 				)
 				if should_rename and hasattr(frappe, "rename_doc"):
-					try:
-						renamed = frappe.rename_doc(
-							"App Installer",
-							doc.name,
-							display_name,
-							force=True,
-							merge=False,
-						)
-						doc = frappe.get_doc("App Installer", renamed or display_name)
-					except Exception:
-						pass
-				if doc.name == display_name and doc.app_name != display_name:
+					rename_target = "app-installer" if display_name.lower() == "app installer" else display_name
+					if doc.name != rename_target:
+						try:
+							renamed = frappe.rename_doc(
+								"App Installer",
+								doc.name,
+								rename_target,
+								force=True,
+								merge=False,
+							)
+							doc = frappe.get_doc("App Installer", renamed or rename_target)
+						except Exception:
+							pass
+				if doc.app_name != display_name:
 					doc.db_set("app_name", display_name)
 				_ensure_app_in_apps_txt(bench_dir, module_name)
 				doc.db_set("status", "Installed")
