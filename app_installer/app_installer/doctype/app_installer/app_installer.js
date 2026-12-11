@@ -89,21 +89,41 @@ function start_install_polling(frm) {
 			return;
 		}
 		if (frm.doc.status === "Uninstalling") {
-			frappe.db.exists("App Installer", frm.doc.name).then((exists) => {
-				if (cur_frm !== frm) {
+			frappe.call({
+				method: "frappe.client.get_value",
+				args: {
+					doctype: "App Installer",
+					filters: { name: frm.doc.name },
+					fieldname: ["status", "log"],
+				},
+				callback(r) {
+					if (cur_frm !== frm) {
+						stop_install_polling(frm);
+						return;
+					}
+					var msg = r && r.message;
+					if (!msg || !msg.status) {
+						stop_install_polling(frm);
+						frappe.show_alert({
+							message: __("{0} uninstalled and removed.", [frm.doc.app_name || frm.doc.name]),
+							indicator: "green",
+						});
+						frappe.set_route("List", "App Installer");
+						return;
+					}
+					if (msg.status === "Failed") {
+						stop_install_polling(frm);
+						frm.reload_doc();
+						return;
+					}
+					if (msg.log && frm.doc.log !== msg.log) {
+						frm.doc.log = msg.log;
+						frm.refresh_field("log");
+					}
+				},
+				error() {
 					stop_install_polling(frm);
-					return;
-				}
-				if (!exists) {
-					stop_install_polling(frm);
-					frappe.show_alert({
-						message: __("{0} uninstalled and removed.", [frm.doc.app_name || frm.doc.name]),
-						indicator: "green",
-					});
-					frappe.set_route("List", "App Installer");
-					return;
-				}
-				frm.reload_doc();
+				},
 			});
 			return;
 		}
@@ -235,11 +255,12 @@ function open_uninstall_dialog(frm) {
 				freeze: true,
 				freeze_message: __("Queueing app uninstall..."),
 				callback() {
+					stop_install_polling(frm);
 					frappe.show_alert({
 						message: __("Uninstall queued for {0}.", [frm.doc.app_name || frm.doc.name]),
 						indicator: "orange",
 					});
-					frm.reload_doc();
+					frappe.set_route("List", "App Installer");
 				},
 			});
 		},
