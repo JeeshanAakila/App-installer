@@ -122,6 +122,17 @@ def _install_local_stubs():
 
 	frappe.delete_doc = _delete_doc
 
+	def _rename_doc(dt, old, new, force=False, merge=False):
+		if dt == "App Installer" and old in docs_db:
+			doc_obj = docs_db.pop(old)
+			doc_obj.name = new
+			if hasattr(doc_obj, "app_name"):
+				doc_obj.app_name = new
+			docs_db[new] = doc_obj
+		return new
+
+	frappe.rename_doc = _rename_doc
+
 	utils_mod = types.ModuleType("frappe.utils")
 	utils_mod.get_bench_path = lambda: "/tmp/frappe-bench"
 	utils_mod.now_datetime = lambda: "2026-12-09 10:15:00"
@@ -650,11 +661,19 @@ class TestAppInstaller(unittest.TestCase):
 
 			# Second sync updates existing docs and heals any stuck Installing record
 			_DOCS_DB["SL Bank Reconciliation"].status = "Installing"
+			# Also simulate a legacy lowercase underscore row to confirm auto-rename on sync
+			legacy_erpnext = _DOCS_DB.pop("ERPNext")
+			legacy_erpnext.name = "erpnext"
+			legacy_erpnext.app_name = "erpnext"
+			_DOCS_DB["erpnext"] = legacy_erpnext
 			with open(os.path.join(init_dir, "__init__.py"), "w", encoding="utf-8") as fh:
 				fh.write('__version__ = "1.0.6"\n')
 			with patch("app_installer.app_installer.doctype.app_installer.app_installer.get_bench_path", return_value=tmpdir):
 				res2 = sync_installed_apps()
 			self.assertEqual(sorted(res2["updated"]), ["ERPNext", "SL Bank Reconciliation"])
+			self.assertIn("ERPNext", _DOCS_DB)
+			self.assertNotIn("erpnext", _DOCS_DB)
+			self.assertEqual(_DOCS_DB["ERPNext"].app_name, "ERPNext")
 			self.assertEqual(_DOCS_DB["SL Bank Reconciliation"].status, "Installed")
 			self.assertEqual(_DOCS_DB["SL Bank Reconciliation"].installed_version, "1.0.6")
 

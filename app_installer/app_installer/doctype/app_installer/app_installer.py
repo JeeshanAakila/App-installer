@@ -599,12 +599,26 @@ def sync_installed_apps() -> Dict[str, object]:
 			doc = frappe.get_doc("App Installer", target_name)
 			doc.check_permission("write")
 			if doc.status != "Uninstalling" and getattr(doc, "update_status", None) != "Updating":
+				if doc.name != display_name and hasattr(frappe, "rename_doc"):
+					try:
+						renamed = frappe.rename_doc(
+							"App Installer",
+							doc.name,
+							display_name,
+							force=True,
+							merge=False,
+						)
+						doc = frappe.get_doc("App Installer", renamed or display_name)
+					except Exception:
+						pass
+				if doc.app_name != display_name:
+					doc.db_set("app_name", display_name)
 				_ensure_app_in_apps_txt(bench_dir, module_name)
 				doc.db_set("status", "Installed")
 				doc.db_set("installed_version", installed_ver)
 				if not getattr(doc, "update_status", None):
 					doc.db_set("update_status", "Unknown")
-			updated.append(target_name)
+			updated.append(doc.name)
 		else:
 			repo_link, branch = _detect_git_repo_and_branch(bench_dir, module_name)
 			if not repo_link or not GITHUB_URL_PATTERN.match(repo_link):
