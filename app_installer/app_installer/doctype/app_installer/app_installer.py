@@ -1327,6 +1327,10 @@ def _run_install_job(app_doc_name: str) -> None:
 				(f"Build Dependency Assets ({dep_app})", [bench_cmd, "build", "--app", dep_app], False),
 			)
 
+		# Touch dev web reloader right after pip/get-app and BEFORE install-app writes installed_apps,
+		# so web.1 reloads sys.path before Desk polls encounter the newly installed module.
+		_touch_dev_web_reloader(bench_dir)
+
 		for title, cmd_list, should_skip in post_download_steps:
 			if not run_step(title, cmd_list, should_skip):
 				return
@@ -1362,6 +1366,16 @@ def _run_install_job(app_doc_name: str) -> None:
 		frappe.db.commit()
 
 
+def _touch_dev_web_reloader(bench_dir: str) -> None:
+	"""Touch apps/frappe/frappe/app.py so Werkzeug reloads web.1 in dev mode (bench start)."""
+	try:
+		app_py = os.path.join(bench_dir, "apps", "frappe", "frappe", "app.py")
+		if os.path.isfile(app_py):
+			os.utime(app_py, None)
+	except Exception:
+		pass
+
+
 def _reload_web_server(bench_dir: str, bench_cmd: str) -> None:
 	"""Reload web workers via bench restart (production) and touch app.py for dev reloader."""
 	try:
@@ -1377,12 +1391,7 @@ def _reload_web_server(bench_dir: str, bench_cmd: str) -> None:
 		pass
 
 	# In dev mode (`bench start`), `bench restart` may return 0 as a no-op without restarting `web.1`.
-	try:
-		app_py = os.path.join(bench_dir, "apps", "frappe", "frappe", "app.py")
-		if os.path.isfile(app_py):
-			os.utime(app_py, None)
-	except Exception:
-		pass
+	_touch_dev_web_reloader(bench_dir)
 
 
 def _execute_logged_step(

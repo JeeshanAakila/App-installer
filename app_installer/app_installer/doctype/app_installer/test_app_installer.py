@@ -171,6 +171,7 @@ from app_installer.app_installer.doctype.app_installer.app_installer import (
 	_run_install_job,
 	_run_uninstall_job,
 	_run_update_job,
+	_touch_dev_web_reloader,
 	add_new_app,
 	check_updates,
 	derive_app_name_from_repo,
@@ -1053,6 +1054,52 @@ class TestAppInstaller(unittest.TestCase):
 			):
 				_reload_web_server(tmpdir, "bench")
 			self.assertGreater(os.stat(app_py).st_mtime, 1000.0)
+
+			# Direct _touch_dev_web_reloader also updates mtime without running bench restart
+			os.utime(app_py, (1000.0, 1000.0))
+			_touch_dev_web_reloader(tmpdir)
+			self.assertGreater(os.stat(app_py).st_mtime, 1000.0)
+
+	def test_run_install_job_reloads_dev_web_server_before_install_app(self):
+		if HAS_REAL_FRAPPE:
+			return
+
+		with tempfile.TemporaryDirectory() as tmpdir:
+			app_py = os.path.join(tmpdir, "apps", "frappe", "frappe", "app.py")
+			os.makedirs(os.path.dirname(app_py), exist_ok=True)
+			with open(app_py, "w", encoding="utf-8") as fh:
+				fh.write("# app.py\n")
+			os.utime(app_py, (1000.0, 1000.0))
+
+			os.makedirs(os.path.join(tmpdir, "sites"), exist_ok=True)
+			app_dir = os.path.join(tmpdir, "apps", "telegram_approvals_alerts")
+			os.makedirs(app_dir, exist_ok=True)
+
+			doc = AppInstaller(
+				name="Telegram Approvals Alerts",
+				app_name="Telegram Approvals Alerts",
+				repo_link="https://github.com/example/telegram_approvals_alerts.git",
+				branch="main",
+				status="Not Installed",
+			)
+			doc.save()
+			enqueue_install("Telegram Approvals Alerts")
+
+			observed_events = []
+
+			def fake_run(cmd, **kwargs):
+				if isinstance(cmd, list) and "install-app" in cmd:
+					observed_events.append(("install-app", os.stat(app_py).st_mtime))
+				return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="ok", stderr="")
+
+			with (
+				patch("app_installer.app_installer.doctype.app_installer.app_installer.get_bench_path", return_value=tmpdir),
+				patch("app_installer.app_installer.doctype.app_installer.app_installer.subprocess.run", side_effect=fake_run),
+			):
+				_run_install_job("Telegram Approvals Alerts")
+
+			self.assertTrue(observed_events, "Expected install-app command to run")
+			self.assertGreater(observed_events[0][1], 1000.0)
 
 
 if __name__ == "__main__":

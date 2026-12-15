@@ -127,7 +127,38 @@ function start_install_polling(frm) {
 			});
 			return;
 		}
-		frm.reload_doc();
+		frappe.call({
+			method: "frappe.client.get_value",
+			args: {
+				doctype: "App Installer",
+				filters: { name: frm.doc.name },
+				fieldname: ["status", "update_status", "log"],
+			},
+			callback(r) {
+				if (cur_frm !== frm) {
+					stop_install_polling(frm);
+					return;
+				}
+				var msg = r && r.message;
+				if (!msg) {
+					return;
+				}
+				if (msg.log && frm.doc.log !== msg.log) {
+					frm.doc.log = msg.log;
+					frm.refresh_field("log");
+				}
+				if (msg.status !== "Installing" && msg.update_status !== "Updating") {
+					stop_install_polling(frm);
+					frm.reload_doc();
+				}
+			},
+			error() {
+				// Ignore transient errors while web server reloads during install/update.
+				if (cur_frm !== frm) {
+					stop_install_polling(frm);
+				}
+			},
+		});
 	}, 4000);
 }
 
